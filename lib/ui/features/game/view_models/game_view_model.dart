@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -108,14 +107,7 @@ class GameViewModel extends StateNotifier<GameViewModelState> {
   final ProgressRepository progressRepository;
   final SolvableMahjongGenerator mahjongGenerator;
 
-  Timer? _timer;
   final List<MahjongSnapshot> _undoStack = [];
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
 
   Future<void> loadLevel(int levelNumber) async {
     state = state.copyWith(
@@ -148,20 +140,6 @@ class GameViewModel extends StateNotifier<GameViewModelState> {
       availableMoves: moves,
       isDeadlocked: moves == 0 && updatedTiles.isNotEmpty,
     );
-
-    _startTimer();
-  }
-
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (!state.isComplete && !state.isLoading) {
-        state = state.copyWith(
-          elapsedSeconds: state.elapsedSeconds + 1,
-        );
-      }
-    });
   }
 
   List<BoardTile> _recalculateTileFreedom(List<BoardTile> tiles) {
@@ -259,7 +237,6 @@ class GameViewModel extends StateNotifier<GameViewModelState> {
     HapticService.mediumImpact();
 
     if (isDone) {
-      _timer?.cancel();
       AudioService.playLevelClear();
       progressRepository
           .completeLevel(state.levelNumber)
@@ -335,7 +312,6 @@ class GameViewModel extends StateNotifier<GameViewModelState> {
 
     final pairsCount = state.activeTiles.length ~/ 2;
 
-    _timer?.cancel();
     state = state.copyWith(
       activeTiles: const [],
       clearSelectedTile: true,

@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mahjong/domain/models/app_skin.dart';
 import 'package:mahjong/domain/models/mahjong_tile.dart';
-import 'package:mahjong/ui/providers.dart';
 
 class CustomMahjongTilePainter extends CustomPainter {
   const CustomMahjongTilePainter({
@@ -76,25 +74,25 @@ class CustomMahjongTilePainter extends CustomPainter {
     final faceH = h - shiftY;
     final r = faceW * 0.15;
 
-    final shadowBlur = isSelected ? 10.0 : (shiftY * 0.45).clamp(2.5, 6.0);
     final shadowColor = isSelected
         ? const Color(0x35000000)
         : (isFree || !dimLowerTiles
-              ? const Color(0x3E000000)
-              : const Color(0x20000000));
+              ? const Color(0x32000000)
+              : const Color(0x1C000000));
 
     final dropShadowRRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(
-        shiftX + (isSelected ? 1.5 : 0.8),
+        shiftX + (isSelected ? 1.5 : 1.0),
         shiftY + (isSelected ? 9.5 : 2.2),
         faceW,
         faceH,
       ),
       Radius.circular(r * (isSelected ? 1.15 : 1.05)),
     );
-    final dropShadowPaint = Paint()
-      ..color = shadowColor
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, shadowBlur);
+    final dropShadowPaint = Paint()..color = shadowColor;
+    if (isSelected) {
+      dropShadowPaint.maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0);
+    }
     canvas.drawRRect(dropShadowRRect, dropShadowPaint);
 
     if (isSelected) {
@@ -102,17 +100,6 @@ class CustomMahjongTilePainter extends CustomPainter {
         ..color = const Color(0x26FFB300)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0);
       canvas.drawRRect(dropShadowRRect, warmGlowPaint);
-    }
-
-    if (!isSelected) {
-      final contactShadowRRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(shiftX + 0.4, shiftY + 1.0, faceW, faceH),
-        Radius.circular(r),
-      );
-      final contactShadowPaint = Paint()
-        ..color = shadowColor.withValues(alpha: shadowColor.a * 0.6)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2);
-      canvas.drawRRect(contactShadowRRect, contactShadowPaint);
     }
 
     final shouldDim = !isFree && dimLowerTiles;
@@ -137,17 +124,21 @@ class CustomMahjongTilePainter extends CustomPainter {
 
     final basePaint = Paint()..shader = baseShader;
 
-    final stepCount = (shiftY / 0.5).round().clamp(8, 20);
-    for (int i = stepCount; i >= 1; i--) {
-      final t = i / stepCount;
-      final curX = shiftX * t;
-      final curY = shiftY * t;
-      final sliceRRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(curX, curY, faceW, faceH),
-        Radius.circular(r),
-      );
-      canvas.drawRRect(sliceRRect, basePaint);
-    }
+    final radius = Radius.circular(r);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(shiftX, shiftY, faceW, faceH),
+        radius,
+      ),
+      basePaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(shiftX * 0.5, shiftY * 0.5, faceW, faceH),
+        radius,
+      ),
+      basePaint,
+    );
 
     final faceRect = Rect.fromLTWH(0, 0, faceW, faceH);
     final faceRRect = RRect.fromRectAndRadius(faceRect, Radius.circular(r));
@@ -870,7 +861,7 @@ class CustomMahjongTilePainter extends CustomPainter {
   }
 }
 
-class MahjongTileAssetWidget extends ConsumerWidget {
+class MahjongTileAssetWidget extends StatelessWidget {
   const MahjongTileAssetWidget({
     super.key,
     required this.typeIndex,
@@ -879,8 +870,9 @@ class MahjongTileAssetWidget extends ConsumerWidget {
     required this.isSelected,
     required this.isHinted,
     this.hintProgress = 0.0,
-    this.useTraditional,
-    this.dimLowerTiles,
+    this.useTraditional = false,
+    this.dimLowerTiles = true,
+    this.skin = AppSkin.jadeGarden,
   });
 
   final int typeIndex;
@@ -889,29 +881,23 @@ class MahjongTileAssetWidget extends ConsumerWidget {
   final bool isSelected;
   final bool isHinted;
   final double hintProgress;
-  final bool? useTraditional;
-  final bool? dimLowerTiles;
+  final bool useTraditional;
+  final bool dimLowerTiles;
+  final AppSkin skin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bool traditional =
-        useTraditional ?? ref.watch(traditionalTilesEnabledProvider);
-    final bool shouldDimLower =
-        dimLowerTiles ?? ref.watch(dimLowerTilesEnabledProvider);
-    final skin = ref.watch(currentSkinProvider);
-    return RepaintBoundary(
-      child: CustomPaint(
-        painter: CustomMahjongTilePainter(
-          typeIndex: typeIndex,
-          value: value,
-          isFree: isFree,
-          isSelected: isSelected,
-          isHinted: isHinted,
-          hintProgress: hintProgress,
-          useTraditional: traditional,
-          dimLowerTiles: shouldDimLower,
-          skin: skin,
-        ),
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: CustomMahjongTilePainter(
+        typeIndex: typeIndex,
+        value: value,
+        isFree: isFree,
+        isSelected: isSelected,
+        isHinted: isHinted,
+        hintProgress: hintProgress,
+        useTraditional: useTraditional,
+        dimLowerTiles: dimLowerTiles,
+        skin: skin,
       ),
     );
   }

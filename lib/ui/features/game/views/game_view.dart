@@ -363,7 +363,7 @@ class _GameViewState extends ConsumerState<GameView>
             Positioned.fill(
               child: state.isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : _buildMahjongBoard(state),
+                  : _buildMahjongBoard(state, skin: skin),
             ),
             if (_showConfetti)
               Positioned.fill(
@@ -557,9 +557,15 @@ class _GameViewState extends ConsumerState<GameView>
     );
   }
 
-  Widget _buildMahjongBoard(GameViewModelState state) {
+  Widget _buildMahjongBoard(
+    GameViewModelState state, {
+    required AppSkin skin,
+  }) {
     final layout = state.layout;
     if (layout == null) return const SizedBox.shrink();
+
+    final useTraditional = ref.watch(traditionalTilesEnabledProvider);
+    final dimLowerTiles = ref.watch(dimLowerTilesEnabledProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -669,6 +675,9 @@ class _GameViewState extends ConsumerState<GameView>
                       depthOffset: levelOffsetX,
                       isNewlyUnlocked: _newlyUnlockedIds.contains(tile.id),
                       shakeCount: _shakeCounts[tile.id] ?? 0,
+                      skin: skin,
+                      useTraditional: useTraditional,
+                      dimLowerTiles: dimLowerTiles,
                     ),
                   ),
                 );
@@ -697,6 +706,9 @@ class _GameViewState extends ConsumerState<GameView>
                   posY: posY,
                   tileW: tileW,
                   tileH: tileH,
+                  skin: skin,
+                  useTraditional: useTraditional,
+                  dimLowerTiles: dimLowerTiles,
                 );
               }).toList();
 
@@ -725,6 +737,9 @@ class _GameViewState extends ConsumerState<GameView>
     required double posY,
     required double tileW,
     required double tileH,
+    required AppSkin skin,
+    required bool useTraditional,
+    required bool dimLowerTiles,
   }) {
     return Positioned(
       left: posX,
@@ -736,6 +751,16 @@ class _GameViewState extends ConsumerState<GameView>
           tween: Tween<double>(begin: 0.0, end: 1.0),
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
+          child: MahjongTileAssetWidget(
+            typeIndex: tile.tile.type.index,
+            value: tile.tile.value,
+            isFree: true,
+            isSelected: false,
+            isHinted: false,
+            skin: skin,
+            useTraditional: useTraditional,
+            dimLowerTiles: dimLowerTiles,
+          ),
           builder: (context, value, child) {
             final scale = value < 0.25
                 ? 1.0 + (value / 0.25) * 0.12
@@ -747,14 +772,7 @@ class _GameViewState extends ConsumerState<GameView>
                 scale: scale.clamp(0.0, 1.5),
                 child: Opacity(
                   opacity: opacity,
-                  child: MahjongTileAssetWidget(
-                    typeIndex: tile.tile.type.index,
-                    value: tile.tile.value,
-                    isFree: true,
-                    isSelected: false,
-                    isHinted: false,
-                    hintProgress: 0.0,
-                  ),
+                  child: child,
                 ),
               ),
             );
@@ -772,6 +790,9 @@ class _MahjongTileWidget extends StatefulWidget {
     required this.isSelected,
     required this.isHinted,
     required this.depthOffset,
+    required this.skin,
+    required this.useTraditional,
+    required this.dimLowerTiles,
     this.isNewlyUnlocked = false,
     this.shakeCount = 0,
   });
@@ -780,6 +801,9 @@ class _MahjongTileWidget extends StatefulWidget {
   final bool isSelected;
   final bool isHinted;
   final double depthOffset;
+  final AppSkin skin;
+  final bool useTraditional;
+  final bool dimLowerTiles;
   final bool isNewlyUnlocked;
   final int shakeCount;
 
@@ -845,9 +869,21 @@ class _MahjongTileWidgetState extends State<_MahjongTileWidget>
 
   @override
   Widget build(BuildContext context) {
+    final tileAsset = MahjongTileAssetWidget(
+      typeIndex: widget.tile.tile.type.index,
+      value: widget.tile.tile.value,
+      isFree: widget.tile.isFree,
+      isSelected: widget.isSelected,
+      isHinted: widget.isHinted,
+      skin: widget.skin,
+      useTraditional: widget.useTraditional,
+      dimLowerTiles: widget.dimLowerTiles,
+    );
+
     return AnimatedBuilder(
       animation: Listenable.merge(
           [_hintController, _shakeController, _popController]),
+      child: tileAsset,
       builder: (context, child) {
         final hintProgress = widget.isHinted ? _hintController.value : 0.0;
         final bobY = widget.isHinted && !widget.isSelected
@@ -865,23 +901,48 @@ class _MahjongTileWidgetState extends State<_MahjongTileWidget>
             5.0 *
             (1.0 - _shakeController.value);
 
+        final shimmerCenter = -0.6 + 2.2 * hintProgress;
+
         return TweenAnimationBuilder<double>(
           tween: Tween<double>(end: targetY),
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
-          builder: (context, currentY, child) {
+          child: widget.isHinted
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    child!,
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          gradient: LinearGradient(
+                            begin: Alignment(
+                              shimmerCenter - 0.35,
+                              shimmerCenter - 0.35,
+                            ),
+                            end: Alignment(
+                              shimmerCenter + 0.35,
+                              shimmerCenter + 0.35,
+                            ),
+                            colors: const [
+                              Color(0x00FFFFFF),
+                              Color(0x55FFFFFF),
+                              Color(0x00FFFFFF),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : child,
+          builder: (context, currentY, animatedChild) {
             return Transform.translate(
               offset: Offset(shakeX, currentY),
               child: Transform.scale(
                 scale: scale,
-                child: MahjongTileAssetWidget(
-                  typeIndex: widget.tile.tile.type.index,
-                  value: widget.tile.tile.value,
-                  isFree: widget.tile.isFree,
-                  isSelected: widget.isSelected,
-                  isHinted: widget.isHinted,
-                  hintProgress: hintProgress,
-                ),
+                child: animatedChild,
               ),
             );
           },
